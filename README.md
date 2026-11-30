@@ -7,19 +7,7 @@ privately hosted LoRA model.
 **Research question:** can an agent on a small, privately hosted, fine-tuned model diagnose incidents nearly as
 accurately as the same agent on a large external model?
 
-## Project status
-
-| Part | Status |
-|---|---|
-| Agent loop, tools, safety limits, scoring, splits, SFT export, report | Built and covered by 24 offline tests |
-| Testbed, fault injection, campaign, live telemetry | Built, not yet run on a real cluster |
-| Claude runs, LoRA training, vLLM serving | Built, not yet run |
-| Real incident dataset and C1-C4 results | Pending (Dec 2026) |
-
-The CLI is `agentisoncall` (short alias: `aioc`).
-
 ## What is in the repo
-
 | Path | What it does |
 |---|---|
 | `testbed/` | kind cluster, kube-prometheus-stack, Online Boutique, a synthetic user-journey **prober** that drives alerts, read-only RBAC with short-lived tokens |
@@ -108,33 +96,3 @@ agentisoncall report data/eval/*.jsonl
 
 Other entry points: `uvicorn agentisoncall.api.server:app --port 8080` (web UI), `agentisoncall-mcp` (tools over MCP for
 Claude Desktop or Claude Code), `agentisoncall eval --no-kb` (ablation without retrieval).
-
-## Things to verify on the real testbed
-
-I could not run a cluster, the Claude API or a GPU while writing this, so these parts are written against the
-documented interfaces but untested:
-
-1. **Online Boutique version.** `OB_VERSION` in `testbed/setup.sh` defaults to `v0.10.2`; check the latest release
-   tag. Env var names and probe ports in the faults come from those manifests.
-2. **Which faults actually page.** Some failures may be absorbed by the frontend. The campaign discards incidents
-   whose alert never fires and reports how many; if a (fault, service) pair never pages, drop it from
-   `injector.APPLICABLE`.
-3. **OOM thresholds.** 8-12Mi should kill every service; confirm `last_termination=OOMKilled` shows up.
-4. **Prometheus metric names** in `telemetry/live.py` (cAdvisor and kube-state-metrics). Check one query per
-   metric in the Prometheus UI.
-5. **Model ids.** `AGENTISONCALL_LARGE_MODEL` and the small base model are env vars. If you switch the small model to a
-   family whose chat template is not append-only (e.g. ones that strip earlier reasoning), `train_lora.py` will skip
-   those examples and print the count.
-
-## Suggested schedule to Dec 15
-
-| Dates | Work |
-|---|---|
-| Nov 29 - Dec 1 | Testbed up; inject each fault 2-3 times by hand; tune alert thresholds; fix anything from the list above |
-| Dec 1 - 3 | Two overnight campaigns (target 150-200 incidents); split |
-| Dec 3 - 5 | Claude trajectories on train; SFT export; baseline and agent-large on test |
-| Dec 5 - 7 | QLoRA on Colab; evaluate agent-small and agent-small-ft |
-| Dec 8 - 11 | Ablation (`--no-kb`), seen vs unseen analysis, 3-4 failure case studies from transcripts |
-| Dec 12 - 15 | Paper and code submission |
-
-Pilot with `--limit 10` before full runs so cost and timing surprises show up early.
