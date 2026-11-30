@@ -27,4 +27,4 @@ kind: ServiceMonitor
 metadata: {name: prober, namespace: boutique}
 spec:
   selector: {matchLabels: {app: prober}}
-  endpoints: [{port: metrics, interval: 15s}]
+  endpoints: [{port: metrics, interval: 15s, honorLabels: true}]

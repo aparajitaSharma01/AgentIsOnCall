@@ -22,7 +22,7 @@ PRODUCTS = ["OLJCESPC7Z", "66VCHSJNUP", "1YMWWN1N4O", "L9ECAV7KIM", "2ZYFJ3GM2N"
             "0PUK6V6EV0", "LS4PSXUNUM", "9SIQT8TOJO", "6E92ZMYYFZ"]
 CHECKOUT_FORM = {"email": "someone@example.com", "street_address": "1600 Amphitheatre Parkway",
                  "zip_code": "94043", "city": "Mountain View", "state": "CA", "country": "United States",
-                 "credit_card_number": "4432-8015-6152-0454", "credit_card_expiration_month": "1",
+                 "credit_card_number": "4432801561520454", "credit_card_expiration_month": "1",
                  "credit_card_expiration_year": str(time.gmtime().tm_year + 2), "credit_card_cvv": "672"}
 results = {}
 lock = threading.Lock()
