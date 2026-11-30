@@ -5,7 +5,7 @@ from .base import Completion, Model
 
 
 class AnthropicModel(Model):
-    def __init__(self, model: str, max_tokens: int = 1500, temperature: float = 0.0):
+    def __init__(self, model: str, max_tokens: int = 4000, temperature: float = 0.0):
         import anthropic
         self.client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY
         self.model = model

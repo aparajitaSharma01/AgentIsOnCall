@@ -1,0 +1,101 @@
+[1/50] inc-20261130-021106-memory_exhaustion-paymentservice
+  captured (High error rate on checkout)
+[2/50] inc-20261130-021307-bad_image-redis-cart
+  captured (High latency on product)
+[3/50] inc-20261130-021548-no_capacity-recommendationservice
+  captured (High latency on view_cart)
+[4/50] inc-20261130-022142-no_capacity-paymentservice
+  captured (High latency on home)
+[5/50] inc-20261130-022430-no_capacity-shippingservice
+  captured (High latency on add_to_cart)
+[6/50] inc-20261130-022738-crash_on_start-recommendationservice
+  no user-visible symptom; discarding
+[7/50] inc-20261130-023325-crash_on_start-paymentservice
+  captured (High error rate on checkout)
+[8/50] inc-20261130-023510-no_capacity-productcatalogservice
+  captured (High error rate on home)
+[9/50] inc-20261130-023813-crash_on_start-productcatalogservice
+  captured (High error rate on home)
+[10/50] inc-20261130-024115-probe_misconfig-shippingservice
+  captured (High error rate on add_to_cart)
+[11/50] inc-20261130-024422-no_capacity-checkoutservice
+  captured (High error rate on checkout)
+[12/50] inc-20261130-024754-crash_on_start-frontend
+  captured (High error rate on home)
+[13/50] inc-20261130-025311-crash_on_start-checkoutservice
+  captured (High error rate on checkout)
+[14/50] inc-20261130-025544-no_capacity-frontend
+  captured (High error rate on home)
+[15/50] inc-20261130-030032-config_error-cartservice
+  captured (High error rate on home)
+[16/50] inc-20261130-030326-bad_image-paymentservice
+  captured (High error rate on checkout)
+[17/50] inc-20261130-030715-probe_misconfig-recommendationservice
+  no user-visible symptom; discarding
+[18/50] inc-20261130-031305-memory_exhaustion-shippingservice
+  captured (High latency on add_to_cart)
+[19/50] inc-20261130-031431-cpu_starvation-cartservice
+  captured (High error rate on checkout)
+[20/50] inc-20261130-031822-probe_misconfig-frontend
+  captured (High error rate on home)
+[21/50] inc-20261130-032323-no_capacity-redis-cart
+  captured (High error rate on home)
+[22/50] inc-20261130-032549-bad_image-cartservice
+  captured (High error rate on home)
+[23/50] inc-20261130-033304-memory_exhaustion-recommendationservice
+  captured (High latency on home)
+[24/50] inc-20261130-034108-config_error-frontend
+  captured (High latency on home)
+[25/50] inc-20261130-034254-bad_image-shippingservice
+  captured (High error rate on checkout)
+[26/50] inc-20261130-034502-bad_image-currencyservice
+  captured (High error rate on home)
+[27/50] inc-20261130-035020-memory_exhaustion-frontend
+  captured (High error rate on home)
+[28/50] inc-20261130-035554-probe_misconfig-checkoutservice
+  captured (High error rate on checkout)
+[29/50] inc-20261130-035827-memory_exhaustion-currencyservice
+  captured (High error rate on checkout)
+[30/50] inc-20261130-040145-crash_on_start-cartservice
+  captured (High error rate on home)
+[31/50] inc-20261130-040648-probe_misconfig-productcatalogservice
+  captured (High error rate on home)
+[32/50] inc-20261130-041410-bad_image-productcatalogservice
+  captured (High error rate on home)
+[33/50] inc-20261130-041634-probe_misconfig-cartservice
+  captured (High error rate on home)
+[34/50] inc-20261130-041818-crash_on_start-shippingservice
+  captured (High latency on checkout)
+[35/50] inc-20261130-042111-no_capacity-currencyservice
+  captured (High error rate on add_to_cart)
+[36/50] inc-20261130-042227-config_error-checkoutservice
+  captured (High error rate on checkout)
+[37/50] inc-20261130-042746-bad_image-frontend
+  captured (High error rate on home)
+[38/50] inc-20261130-043249-probe_misconfig-currencyservice
+  captured (High error rate on home)
+[39/50] inc-20261130-043627-bad_image-checkoutservice
+  captured (High error rate on checkout)
+[40/50] inc-20261130-044001-no_capacity-cartservice
+  captured (High error rate on home)
+[41/50] inc-20261130-044539-memory_exhaustion-productcatalogservice
+  captured (High latency on home)
+[42/50] inc-20261130-044802-cpu_starvation-frontend
+  captured (High error rate on home)
+[43/50] inc-20261130-044917-config_error-recommendationservice
+  no user-visible symptom; discarding
+[44/50] inc-20261130-045507-memory_exhaustion-redis-cart
+  captured (High error rate on home)
+[45/50] inc-20261130-045718-cpu_starvation-currencyservice
+  captured (High error rate on home)
+[46/50] inc-20261130-050041-cpu_starvation-productcatalogservice
+  captured (High error rate on home)
+[47/50] inc-20261130-050430-bad_image-recommendationservice
+  no user-visible symptom; discarding
+[48/50] inc-20261130-051032-crash_on_start-currencyservice
+  captured (High error rate on home)
+[49/50] inc-20261130-051243-memory_exhaustion-checkoutservice
+  captured (High error rate on checkout)
+[50/50] inc-20261130-051632-probe_misconfig-paymentservice
+  captured (High error rate on checkout)
+{"captured": 46, "no_symptom": 4, "errors": 0}
