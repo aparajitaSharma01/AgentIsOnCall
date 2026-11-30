@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prober, namespace: boutique, labels: {app: prober}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: prober}}
+  template:
+    metadata: {labels: {app: prober}}
+    spec:
+      containers:
+        - name: prober
+          image: agentisoncall-prober:dev
+          imagePullPolicy: IfNotPresent
+          ports: [{name: metrics, containerPort: 9100}]
+          env: [{name: FRONTEND_URL, value: "http://frontend:80"}]
+          resources: {requests: {cpu: 20m, memory: 32Mi}, limits: {cpu: 200m, memory: 96Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: prober, namespace: boutique, labels: {app: prober}}
+spec:
+  selector: {app: prober}
+  ports: [{name: metrics, port: 9100, targetPort: 9100}]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata: {name: prober, namespace: boutique}
+spec:
+  selector: {matchLabels: {app: prober}}
+  endpoints: [{port: metrics, interval: 15s}]

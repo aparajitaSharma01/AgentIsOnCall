@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentIsOnCall</title>
+<style>
+  :root { --bg:#f4f6f9; --card:#fff; --ink:#1b2330; --muted:#5a6578; --rule:#d8dee6; --accent:#2b7a68; --warn:#b86a00; --bad:#b3261e;
+          font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#10151c; --card:#171d26; --ink:#e4e8ee; --muted:#9aa5b4; --rule:#2c3542;
+          --accent:#5cc3a8; --warn:#e9a23b; --bad:#f2827a; color-scheme: dark; } }
+  body { margin:0; background:var(--bg); color:var(--ink); }
+  main { max-width: 64rem; margin: 0 auto; padding: 1.5rem; }
+  h1 { margin: 0 0 .25rem; font-size: 1.6rem; } .sub { color: var(--muted); margin: 0 0 1.25rem; }
+  .card { background: var(--card); border: 1px solid var(--rule); border-radius: 8px; padding: 1rem 1.2rem; margin-bottom: 1rem; }
+  .row { display:flex; gap:.6rem; flex-wrap:wrap; align-items:center; }
+  select, input, button { font: inherit; padding: .45rem .6rem; border-radius: 6px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); }
+  button { background: var(--accent); color: #fff; border: 0; cursor: pointer; } button:disabled { opacity: .5; }
+  .alert { color: var(--warn); font-weight: 600; }
+  .rc { border-left: 3px solid var(--accent); padding-left: .8rem; margin: .8rem 0; }
+  .ev { font-family: ui-monospace, monospace; font-size: .82rem; color: var(--muted); }
+  details { border-top: 1px solid var(--rule); padding: .4rem 0; } summary { cursor: pointer; }
+  pre { white-space: pre-wrap; font-size: .8rem; background: var(--bg); padding: .6rem; border-radius: 6px; overflow-x: auto; }
+  .ok { color: var(--accent); } .bad { color: var(--bad); }
+  #chatlog p { margin: .4rem 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>AgentIsOnCall</h1>
+  <p class="sub">Incident diagnosis copilot. Read-only tools, evidence-backed answers.</p>
+  <div class="card row">
+    <select id="snap"><option value="">loading snapshots...</option></select>
+    <label><input type="checkbox" id="live"> live cluster</label>
+    <select id="model">
+      <option value="large">large (Claude)</option><option value="small">small (base)</option>
+      <option value="small-ft">small (fine-tuned)</option><option value="rules">rules</option>
+    </select>
+    <button id="go">Investigate</button><span id="status" class="sub"></span>
+  </div>
+  <div id="out"></div>
+  <div class="card" id="chat" hidden>
+    <div id="chatlog"></div>
+    <div class="row"><input id="q" style="flex:1" placeholder="Ask a follow-up, e.g. what would you roll back first?"><button id="ask">Ask</button></div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let current = null;
+const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+fetch("/api/snapshots").then(r => r.json()).then(list => {
+  $("snap").innerHTML = list.map(s => `<option>${esc(s)}</option>`).join("") || "<option value=''>no snapshots</option>";
+});
+
+function render(d) {
+  const f = d.final;
+  let h = `<div class="card"><div class="alert">${esc(d.alert.title)}</div><div class="sub">${esc(d.alert.description)}</div>`;
+  if (!f) h += `<p class="bad">No diagnosis (${esc(d.stop_reason)}).</p>`;
+  else {
+    h += `<p>${esc(f.summary)}</p>`;
+    (f.root_causes || []).forEach((rc, i) => {
+      h += `<div class="rc"><b>${i + 1}. ${esc(rc.service)}</b> · ${esc(rc.category)} · confidence ${esc(rc.confidence)}<br>${esc(rc.explanation)}`;
+      (rc.evidence || []).forEach(e => h += `<div class="ev">[${esc(e.obs)}] ${esc(e.quote)}</div>`);
+      h += `</div>`;
+    });
+    if (f.recommended_actions?.length) h += `<b>Recommended</b><ul>${f.recommended_actions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>`;
+  }
+  if (d.label?.service) {
+    const hit = f && f.root_causes?.[0]?.service === d.label.service && f.root_causes?.[0]?.category === d.label.category;
+    h += `<p class="${hit ? "ok" : "bad"}">Ground truth: ${esc(d.label.service)} / ${esc(d.label.category)}</p>`;
+  }
+  h += `<p class="sub">${d.steps} tool calls · stop: ${esc(d.stop_reason)}</p>`;
+  d.messages.forEach(m => {
+    const first = m.content.split("\n")[0].slice(0, 110);
+    h += `<details><summary>${m.role}: ${esc(first)}</summary><pre>${esc(m.content)}</pre></details>`;
+  });
+  $("out").innerHTML = h + "</div>";
+}
+
+$("go").onclick = async () => {
+  $("go").disabled = true; $("status").textContent = "investigating...";
+  try {
+    const body = $("live").checked ? {live: true, model: $("model").value} : {snapshot_id: $("snap").value, model: $("model").value};
+    const r = await fetch("/api/investigations", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || r.statusText);
+    current = d.id; render(d); $("chat").hidden = false; $("chatlog").innerHTML = ""; $("status").textContent = "";
+  } catch (e) { $("status").textContent = "error: " + e.message; }
+  $("go").disabled = false;
+};
+
+$("ask").onclick = async () => {
+  const q = $("q").value.trim(); if (!q || !current) return;
+  $("chatlog").innerHTML += `<p><b>You:</b> ${esc(q)}</p>`; $("q").value = "";
+  const r = await fetch(`/api/investigations/${current}/chat`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({question: q})});
+  const d = await r.json();
+  $("chatlog").innerHTML += `<p><b>AgentIsOnCall:</b> ${esc(d.answer)}</p>`;
+};
+</script>
+</body>
+</html>

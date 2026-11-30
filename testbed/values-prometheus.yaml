@@ -1,0 +1,17 @@
+# kube-prometheus-stack, trimmed for a laptop
+grafana:
+  enabled: false
+alertmanager:
+  enabled: false
+prometheus:
+  prometheusSpec:
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    retention: 2d
+    # pick up ServiceMonitors from any namespace/release (our prober lives in "boutique")
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests: {cpu: 200m, memory: 512Mi}
+kube-state-metrics:
+  metricLabelsAllowlist: ["pods=[app]", "deployments=[app]"]

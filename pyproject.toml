@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentisoncall"
+version = "0.1.0"
+description = "LLM agent that diagnoses production incidents, plus distillation into a small private model"
+requires-python = ">=3.10"
+dependencies = []          # the core (agent, tools, eval, synthetic data) is standard-library only
+
+[project.optional-dependencies]
+claude = ["anthropic>=0.40"]
+api = ["fastapi>=0.110", "uvicorn>=0.29", "pydantic>=2"]
+mcp = ["mcp>=1.2"]
+rag = ["psycopg[binary]>=3.1", "pgvector>=0.3", "sentence-transformers>=3"]
+dev = ["pytest>=8"]
+all = ["agentisoncall[claude,api,mcp,rag,dev]"]
+
+[project.scripts]
+agentisoncall = "agentisoncall.cli:main"
+aioc = "agentisoncall.cli:main"            # short alias
+agentisoncall-mcp = "agentisoncall.tools.mcp_server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+agentisoncall = ["api/static/*.html"]
