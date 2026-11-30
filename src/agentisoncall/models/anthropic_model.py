@@ -24,7 +24,7 @@ class AnthropicModel(Model):
         for attempt in range(5):
             try:
                 r = self.client.messages.create(model=self.model, system=sys_blocks, messages=msgs,
-                                                max_tokens=self.max_tokens, temperature=self.temperature)
+                                                max_tokens=self.max_tokens)
                 break
             except Exception as e:  # rate limits / overloads: back off and retry
                 if attempt == 4 or "rate" not in str(e).lower() and "overloaded" not in str(e).lower():
