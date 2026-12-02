@@ -184,6 +184,7 @@ def cmd_export_sft(a):
 def cmd_report(a):
     from .eval.report import build_report
     out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
     build_report([Path(p) for p in a.trajectories], out / "report.md", out / "results.json")
     print((out / "report.md").read_text())
 
