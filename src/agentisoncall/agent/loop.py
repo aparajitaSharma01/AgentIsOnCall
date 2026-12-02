@@ -11,6 +11,7 @@ import uuid
 
 from ..tools.registry import ToolError
 from . import prompts
+from .outcome import classify
 from .parse import ParseError, parse_step
 
 MAX_FORMAT_ERRORS = 3
@@ -107,7 +108,8 @@ class Investigation:
                 continue
             self._observe(step["action"], step["args"])
         result = self.result(time.time() - t_start)
-        self._log("end", stop_reason=self.stop_reason, steps=self.steps)
+        result["outcome"] = classify(result)
+        self._log("end", stop_reason=self.stop_reason, steps=self.steps, outcome=result["outcome"])
         return result
 
     def result(self, wall):

@@ -19,22 +19,37 @@ from transformers import (AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfi
                           TrainingArguments)
 
 
+def _render(tok, msgs, gen=False):
+    return tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=gen)
+
+
 def build_example(tok, messages, max_len):
-    """Token ids + labels with everything except assistant turns masked to -100."""
-    full = tok.apply_chat_template(messages, tokenize=True)
-    if len(full) > max_len:
-        return None, "too_long"
-    labels = [-100] * len(full)
+    """Token ids + labels with everything except assistant turns masked to -100.
+
+    Works on rendered text + character offsets, so it does not depend on what
+    apply_chat_template(tokenize=True) returns in a given transformers version.
+    """
+    full = _render(tok, messages)
+    spans = []
     for i, m in enumerate(messages):
         if m["role"] != "assistant":
             continue
-        prefix = tok.apply_chat_template(messages[:i], tokenize=True, add_generation_prompt=True)
-        upto = tok.apply_chat_template(messages[: i + 1], tokenize=True)
-        if full[: len(upto)] != upto or upto[: len(prefix)] != prefix:
+        prefix = _render(tok, messages[:i], gen=True)
+        upto = _render(tok, messages[: i + 1])
+        if not (full.startswith(upto) and upto.startswith(prefix)):
             return None, "template_not_prefix"
-        for j in range(len(prefix), len(upto)):
-            labels[j] = full[j]
-    return {"input_ids": full, "labels": labels}, None
+        spans.append((len(prefix), len(upto)))
+    enc = tok(full, add_special_tokens=False, return_offsets_mapping=True)
+    ids = list(enc["input_ids"])
+    if len(ids) > max_len:
+        return None, "too_long"
+    labels = [-100] * len(ids)
+    for j, (s, _e) in enumerate(enc["offset_mapping"]):
+        if any(a <= s < b for a, b in spans):
+            labels[j] = ids[j]
+    if all(l == -100 for l in labels):
+        return None, "no_assistant_tokens"
+    return {"input_ids": ids, "labels": labels}, None
 
 
 class Collator:
@@ -105,7 +120,7 @@ def main():
     steps_per_epoch = math.ceil(len(train) / a.grad_accum)
     args = TrainingArguments(
         output_dir=a.out, num_train_epochs=a.epochs, learning_rate=a.lr, per_device_train_batch_size=1,
-        gradient_accumulation_steps=a.grad_accum, lr_scheduler_type="cosine", warmup_ratio=0.05,
+        gradient_accumulation_steps=a.grad_accum, lr_scheduler_type="cosine", warmup_steps=max(1, int(0.05 * steps_per_epoch * a.epochs)),
         logging_steps=max(1, steps_per_epoch // 10), bf16=True, save_strategy="epoch",
         eval_strategy="epoch" if val else "no", per_device_eval_batch_size=1, report_to="none",
         gradient_checkpointing=True, seed=a.seed, remove_unused_columns=False)

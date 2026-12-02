@@ -1,0 +1,25 @@
+# Write identity used ONLY for human-approved fixes: rollback, restart, scale.
+# It can change deployments in "boutique" and nothing else (no secrets, no deletes).
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: agentisoncall-remediator, namespace: boutique}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: agentisoncall-remediate, namespace: boutique}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    verbs: [get, patch, update]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: agentisoncall-remediate, namespace: boutique}
+subjects: [{kind: ServiceAccount, name: agentisoncall-remediator, namespace: boutique}]
+roleRef: {kind: Role, name: agentisoncall-remediate, apiGroup: rbac.authorization.k8s.io}

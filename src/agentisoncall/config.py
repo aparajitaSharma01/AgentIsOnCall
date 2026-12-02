@@ -16,6 +16,8 @@ class Settings:
     namespace: str = field(default_factory=lambda: _env("AGENTISONCALL_NAMESPACE", "boutique"))
     # Read-only kubeconfig used by the agent's tools; the fault injector uses your normal one.
     agent_kubeconfig: str = field(default_factory=lambda: _env("AGENTISONCALL_AGENT_KUBECONFIG", ""))
+    # Write identity for approved fixes only (testbed/rbac-remediator.yaml). Empty = current kubectl context.
+    remediator_kubeconfig: str = field(default_factory=lambda: _env("AGENTISONCALL_REMEDIATOR_KUBECONFIG", ""))
     prometheus_url: str = field(default_factory=lambda: _env("PROMETHEUS_URL", "http://localhost:9090"))
     loki_url: str = field(default_factory=lambda: _env("LOKI_URL", ""))  # optional
 

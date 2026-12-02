@@ -12,7 +12,7 @@ from .base import Completion, Model
 
 
 class OpenAICompatModel(Model):
-    def __init__(self, base_url: str, model: str, api_key: str = "EMPTY", max_tokens: int = 4000,
+    def __init__(self, base_url: str, model: str, api_key: str = "EMPTY", max_tokens: int = 2000,
                  temperature: float = 0.0, timeout: float = 180):
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model = model

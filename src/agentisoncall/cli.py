@@ -93,6 +93,13 @@ def cmd_investigate(a):
     if not a.live and getattr(backend, "snap", {}).get("label"):
         from .eval.score import score
         print("\nscore vs ground truth:", json.dumps(score(res, backend.snap["label"])))
+    from .agent.outcome import human_summary
+    oc = res.get("outcome", {})
+    print(f"\nOutcome: {oc.get('outcome')} ({oc.get('reason')})")
+    if oc.get("outcome") != "diagnosed":
+        print("Handing off to a human:\n" + human_summary(res))
+    elif a.remediate:
+        _remediate(a, res, backend, inv.id)
     while a.chat:
         try:
             q = input("\nengineer> ").strip()
@@ -101,6 +108,45 @@ def cmd_investigate(a):
         if not q or q in ("exit", "quit"):
             break
         print(inv.followup(q))
+
+
+def _remediate(a, res, backend, iid):
+    from .remediation.executor import Executor
+    from .remediation.policy import UnsafeFix, propose
+    from .safety.audit import AuditLog
+    if not a.live:
+        print("Remediation needs --live (it changes the cluster).")
+        return
+    try:
+        fix = propose(res["final"], res["outcome"])
+    except UnsafeFix as e:
+        print(f"Proposed fix rejected by the allow-list: {e}")
+        return
+    if not fix:
+        print("No safe fix available for this diagnosis; handing off to a human.")
+        return
+    print(f"\nProposed fix: {fix.describe()}  ({fix.reason})")
+
+    def approve(f):
+        if a.yes:
+            print("Auto-approved (--yes).")
+            return True
+        return input("Apply this fix? [y/N] ").strip().lower() == "y"
+
+    def probes():
+        backend.refresh()
+        return backend.probes()
+    ex = Executor(probe_fn=probes, audit=AuditLog(settings.audit_path, settings.database_url), investigation_id=iid)
+    print("Applying, then watching the user probes (up to 4 min)...")
+    rec = ex.run(fix, approve)
+    msg = {"recovered": f"Recovered in {rec.get('recovery_s')} s.", "rolled_back": "Probes did not recover; fix was undone automatically.",
+           "declined": "Fix declined; nothing was changed."}[rec["result"]]
+    print(msg)
+
+
+def cmd_fix_eval(a):
+    from .remediation import fixeval
+    print(json.dumps(fixeval.run(a.n, model_name=a.model, approve_all=a.yes, seed=a.seed), indent=1))
 
 
 def cmd_eval(a):
@@ -186,7 +232,15 @@ def main(argv=None):
     s.add_argument("--model", default="large", help="large | small | small-ft | rules | anthropic:<id> | openai:<id>")
     s.add_argument("--chat", action="store_true", help="ask follow-up questions afterwards")
     s.add_argument("-v", "--verbose", action="store_true")
+    s.add_argument("--remediate", action="store_true", help="propose a fix and apply it after approval (needs --live)")
+    s.add_argument("--yes", action="store_true", help="auto-approve the fix (testing only)")
     s.set_defaults(fn=cmd_investigate)
+
+    s = sub.add_parser("fix-eval", help="inject faults and measure diagnosis -> approved fix -> recovery")
+    s.add_argument("--n", type=int, default=10); s.add_argument("--model", default="large")
+    s.add_argument("--seed", type=int, default=7)
+    s.add_argument("--yes", action="store_true", help="auto-approve every fix (state this in results)")
+    s.set_defaults(fn=cmd_fix_eval)
 
     s = sub.add_parser("collect", help="collect training trajectories on the train split")
     s.add_argument("--snapshots", default=snaps); s.add_argument("--splits", default=splits)

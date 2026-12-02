@@ -1,3 +1,4 @@
+.PHONY: install test demo testbed campaign split collect sft eval-large eval-small report api
 # Common workflows. `set -a; source .env; set +a` first, or export the variables.
 PY ?= python
 

@@ -4,6 +4,7 @@ import random
 import statistics
 from collections import defaultdict
 
+from ..agent.outcome import classify
 from ..taxonomy import CATEGORIES
 from ..trajectories.store import read
 
@@ -38,6 +39,8 @@ def aggregate(records):
             "median_time_s": statistics.median(s["wall_time_s"] for s in sc),
             "tokens": statistics.fmean(s["input_tokens"] + s["output_tokens"] for s in sc),
             "no_answer": statistics.fmean(float(not s["answered"]) for s in sc),
+            "outcomes": {k: sum(1 for r in rs if (r.get("outcome") or classify(r))["outcome"] == k)
+                         for k in ("diagnosed", "needs_review", "escalated")},
             "by_category": {c: _rate([r for r in rs if r["label"]["category"] == c]) for c in CATEGORIES},
             "by_variant": {v: _rate([r for r in rs if r.get("variant") == v]) for v in ("seen", "unseen")},
         }
@@ -68,6 +71,10 @@ def render(rows, records) -> str:
         out.append(f"| {s} | {r['n']} | {pct(r['top1'])} ({pct(r['top1_ci'][0])}-{pct(r['top1_ci'][1])}) | {pct(r['top3'])} | "
                    f"{pct(r['service_top1'])} | {pct(r['grounded'])} | {pct(r['evidence_valid'])} | {r['steps']:.1f} | "
                    f"{r['median_time_s']:.1f}s | {r['tokens']:.0f} | {pct(r['no_answer'])} |")
+    out += ["", "## Outcomes (diagnosed / needs human review / escalated)", ""]
+    for s in setups:
+        o = rows[s]["outcomes"]
+        out.append(f"- {s}: {o['diagnosed']} / {o['needs_review']} / {o['escalated']}")
     out += ["", "## Top-1 accuracy by fault category", "", "| Category | " + " | ".join(setups) + " |",
             "|---|" + "---|" * len(setups)]
     for c in CATEGORIES:
