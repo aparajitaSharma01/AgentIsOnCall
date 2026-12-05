@@ -1,2 +1,14 @@
 ANTHROPIC_API_KEY is set and takes precedence over the SDK's profile / federation auto-discovery; unset ANTHROPIC_API_KEY to use the auto-discovered credential.
 [1/14] probe_misconfig on paymentservice
+  cluster not healthy; stopping
+{
+ "runs": 1,
+ "outcomes": {
+  "diagnosed": 1
+ },
+ "fixes_applied": 1,
+ "recovered": 1,
+ "fix_success_rate": 1.0,
+ "unsafe_proposals": 0,
+ "median_recovery_s": 151.0
+}
