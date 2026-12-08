@@ -1,3 +1,4 @@
+# Connect on LinkedIn: https://www.linkedin.com/in/aparajitasharmaa
 # AgentIsOnCall
 
 **An AI on-call engineer for production outages.** When an alert fires, AgentIsOnCall investigates a Kubernetes
