@@ -6,8 +6,8 @@ fix that runs only after a human approves it. It runs on Claude or on a private,
 operational data inside your own infrastructure.
 
 > Over 90% of mid-size and large enterprises report that one hour of downtime costs more than $300,000
-> (ITIC 2024 Hourly Cost of Downtime Survey). Most of an incident is spent finding the cause, and the service
-> showing errors is often not the one that broke.
+> (ITIC 2024 Hourly Cost of Downtime Survey). Finding the cause means correlating metrics, logs, events and
+> deploys across many services, and the service showing errors is often not the one that broke.
 
 **Author:** Aparajita Sharma · **Faculty Advisor:** Guanzhou Ji · Northeastern University, Seattle
 
@@ -116,12 +116,31 @@ All tools are read-only and validate their arguments against an allow-list of se
 
 - **Allow-listed actions only:** `rollback` (undo the latest rollout), `restart`, or `scale` to 1–3 replicas.
   Anything else is rejected as unsafe.
-- **Approval required.** The operator sees the exact change and must confirm it.
+- **Approval required.** The engineer sees the exact change and must confirm it, in the terminal or with the
+  Approve / Reject buttons in the web UI.
 - **Separate write identity.** Fixes use a dedicated Kubernetes service account that can only patch and scale
   deployments; the investigating agent never holds write permissions.
 - **Verification.** After applying, the executor watches the user-facing probes for up to four minutes.
 - **Automatic undo.** If the probes do not recover, the previous deployment spec is restored.
 - **Audit trail.** Every proposal, approval, change, verification and undo is logged.
+
+### Incident console
+
+```bash
+aioc console --watch --model large      # opens http://localhost:8080/console
+```
+
+A browser console for the on-call engineer. Incidents detected by the watcher appear automatically. Each
+incident shows the alert, the root cause, every evidence quote marked as verified, the full list of tool calls
+with their output, and the proposed fix with **Approve** and **Reject** buttons. Approving applies the fix,
+verifies recovery on the user probes and undoes it automatically if they do not recover; the timeline records
+every step. Saved incidents can also be replayed for review or demos without touching the cluster.
+
+### Always-on mode
+
+`aioc watch` runs continuously: it polls the user-facing probes, and when an alert fires it investigates,
+reports the diagnosis and outcome, proposes a fix and asks the engineer for approval. After each incident it
+waits for the alert to clear before watching again. `--approve never` runs it in diagnose-only mode.
 
 ### Safety and privacy
 
@@ -186,6 +205,9 @@ aioc investigate --live --model large -v
 ./testbed/make-remediator-kubeconfig.sh
 aioc investigate --live --model large --remediate
 
+# 3b. Always-on: detect alerts, investigate, ask the engineer, fix, verify
+aioc watch --model large
+
 # 4. Collect labeled incidents and split them
 caffeinate -i aioc campaign --n 50
 aioc split
@@ -224,7 +246,7 @@ aioc fix-eval --n 14 --model large --yes
 | `src/agentisoncall/faults/` | fault injector and incident campaign |
 | `src/agentisoncall/eval/` | splits, runner, scoring, reports |
 | `src/agentisoncall/trajectories/` | trajectory store and fine-tuning data export |
-| `src/agentisoncall/api/` | FastAPI service and web UI |
+| `src/agentisoncall/api/` | FastAPI service, incident console and web UI |
 | `finetune/` | QLoRA training, vLLM serving, Colab notebook |
 | `testbed/` | kind cluster, Prometheus, prober, read-only and remediator RBAC |
 | `kb/` | runbooks and postmortems |

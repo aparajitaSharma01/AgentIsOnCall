@@ -80,7 +80,8 @@ def start(req: StartReq):
     res = inv.run(backend.alert())
     label = getattr(backend, "snap", {}).get("label")
     with _lock:
-        _invs[inv.id] = {"inv": inv, "alert": backend.alert(), "label": label}
+        _invs[inv.id] = {"inv": inv, "alert": backend.alert(), "label": label, "backend": backend,
+                         "live": req.live, "outcome": res["outcome"], "fix_result": None}
     return _view(inv.id, res)
 
 
@@ -88,7 +89,14 @@ def _view(iid, res=None):
     e = _invs[iid]
     inv = e["inv"]
     res = res or inv.result(0)
+    from ..remediation.policy import UnsafeFix, propose
+    try:
+        fix = propose(inv.final, e.get("outcome") or {})
+    except UnsafeFix:
+        fix = None
     return {"id": iid, "alert": e["alert"], "final": inv.final, "stop_reason": res["stop_reason"],
+            "outcome": e.get("outcome"), "live": e.get("live"), "fix_result": e.get("fix_result"),
+            "proposed_fix": {**fix.to_dict(), "description": fix.describe()} if fix else None,
             "steps": res["steps"], "tool_calls": res["tool_calls"], "observations": res["observations"],
             "messages": res["messages"], "label": e["label"]}
 
@@ -106,3 +114,95 @@ def chat(iid: str, req: ChatReq):
         raise HTTPException(404)
     answer = _invs[iid]["inv"].followup(req.question)
     return {"answer": answer, **_view(iid)}
+
+
+class FixDecision(BaseModel):
+    approve: bool
+
+
+@app.post("/api/investigations/{iid}/fix")
+def decide_fix(iid: str, req: FixDecision):
+    """Engineer approves or rejects the proposed fix. Only live investigations can change the cluster."""
+    from ..remediation.executor import Executor
+    from ..remediation.policy import UnsafeFix, propose
+    if iid not in _invs:
+        raise HTTPException(404)
+    e = _invs[iid]
+    try:
+        fix = propose(e["inv"].final, e.get("outcome") or {})
+    except UnsafeFix as err:
+        raise HTTPException(400, f"fix blocked by allow-list: {err}")
+    if not fix:
+        raise HTTPException(400, "no safe fix for this investigation")
+    if req.approve and not e.get("live"):
+        raise HTTPException(400, "fixes can only be applied to a live cluster investigation")
+    b = e["backend"]
+    ex = Executor(probe_fn=lambda: (b.refresh(), b.probes())[1], audit=_audit, investigation_id=iid)
+    rec = ex.run(fix, lambda f: req.approve)
+    e["fix_result"] = rec
+    return _view(iid)
+
+
+# ======================= Incident console =======================
+from .console import IncidentManager  # noqa: E402
+
+_console = IncidentManager(model_factory=get_model, kb=_kb, audit=_audit,
+                           backend_factory=lambda: __import__("agentisoncall.telemetry.live", fromlist=["LiveBackend"]).LiveBackend())
+
+
+class WatchReq(BaseModel):
+    model: str = "large"
+    interval: int = 15
+
+
+class ReplayReq(BaseModel):
+    snapshot_id: str
+    model: str = "large"
+
+
+@app.get("/console")
+def console_page():
+    return FileResponse(STATIC / "console.html")
+
+
+@app.get("/api/incidents")
+def incidents():
+    return {"incidents": _console.list(), "watch": _console.watch_state}
+
+
+@app.get("/api/incidents/{iid}")
+def incident(iid: str):
+    if iid not in _console.incidents:
+        raise HTTPException(404)
+    return _console.public(_console.incidents[iid])
+
+
+@app.post("/api/incidents/{iid}/approve")
+def incident_approve(iid: str):
+    try:
+        return _console.public(_console.approve(iid))
+    except (KeyError, ValueError) as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/incidents/{iid}/reject")
+def incident_reject(iid: str):
+    try:
+        return _console.public(_console.reject(iid))
+    except (KeyError, ValueError) as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/incidents/replay")
+def incident_replay(req: ReplayReq):
+    return _console.public(_console.replay(_find_snapshot(req.snapshot_id), req.model))
+
+
+@app.post("/api/watch/start")
+def watch_start(req: WatchReq):
+    return _console.start_watch(req.model, req.interval)
+
+
+@app.post("/api/watch/stop")
+def watch_stop():
+    return _console.stop_watch()

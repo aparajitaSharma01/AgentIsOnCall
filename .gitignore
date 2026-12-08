@@ -5,3 +5,7 @@ __pycache__/
 data/
 adapters/
 .venv/
+
+*.log
+label.json
+*.zip

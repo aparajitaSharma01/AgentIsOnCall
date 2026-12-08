@@ -99,3 +99,72 @@ class TestExecutor(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestWatch(unittest.TestCase):
+    def test_detect_diagnose_and_fix_with_approval(self):
+        from agentisoncall.models.rules import RuleBasedModel
+        from agentisoncall.remediation.watch import handle_alert
+        from agentisoncall.telemetry.base import SnapshotBackend
+        from agentisoncall.telemetry.synthetic import generate
+        snap = generate("no_capacity", "paymentservice", 0)
+        b = SnapshotBackend(snap)
+        c = FakeCluster(recovers=True)
+        ex = Executor(kubectl=c.kubectl, probe_fn=c.probes, sleep=c.sleep, clock=c.clock, verify_timeout=120)
+        logs = []
+        rec = handle_alert(b.alert(), b, RuleBasedModel(), approve=lambda f: True, executor=ex, log=logs.append)
+        self.assertEqual(rec["outcome"]["outcome"], "diagnosed")
+        self.assertEqual(rec["fix"]["action"], "scale")
+        self.assertEqual(rec["result"], "recovered")
+        rec2 = handle_alert(b.alert(), b, RuleBasedModel(), approve=lambda f: False, executor=ex, log=logs.append)
+        self.assertEqual(rec2["result"], "declined")
+
+
+class TestConsole(unittest.TestCase):
+    def _mgr(self, recovers=True):
+        from agentisoncall.api.console import IncidentManager
+        from agentisoncall.models.rules import RuleBasedModel
+        c = FakeCluster(recovers)
+        ex = lambda backend, iid: Executor(kubectl=c.kubectl, probe_fn=c.probes, sleep=c.sleep, clock=c.clock, verify_timeout=120)
+        return IncidentManager(model_factory=lambda name: RuleBasedModel(), executor_factory=ex), c
+
+    def _wait(self, inc, statuses):
+        import time
+        for _ in range(200):
+            if inc["status"] in statuses:
+                return
+            time.sleep(0.01)
+        self.fail(f"stuck in {inc['status']}")
+
+    def test_live_incident_approve_and_recover(self):
+        from agentisoncall.telemetry.base import SnapshotBackend
+        from agentisoncall.telemetry.synthetic import generate
+        mgr, c = self._mgr()
+        b = SnapshotBackend(generate("bad_image", "cartservice", 0))
+        inc = mgr._new(b.alert(), "watcher", True, "rules")
+        mgr.investigate(inc, b, mgr.model_factory("rules"))
+        self.assertEqual(inc["status"], "awaiting_approval")
+        self.assertEqual(inc["proposed_fix"]["action"], "rollback")
+        self.assertTrue(all(e["verified"] for e in inc["evidence"]))
+        self.assertTrue(inc["steps"] and inc["steps"][0]["output"])
+        mgr.approve(inc["id"])
+        self._wait(inc, {"recovered", "rolled_back", "fix_failed"})
+        self.assertEqual(inc["status"], "recovered")
+        self.assertIn(("rollout", "undo", "deployment/cartservice"), c.calls)
+        self.assertEqual(mgr.list()[0]["service"], "cartservice")
+
+    def test_reject_and_replay(self):
+        import json, tempfile
+        from pathlib import Path
+        from agentisoncall.telemetry.synthetic import generate
+        mgr, c = self._mgr()
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d, "s.json"); p.write_text(json.dumps(generate("no_capacity", "paymentservice", 1)))
+            inc = mgr.replay(p, "rules")
+            self._wait(inc, {"awaiting_approval", "needs_engineer", "error"})
+        self.assertEqual(inc["status"], "awaiting_approval")
+        mgr.reject(inc["id"])
+        self.assertEqual(inc["status"], "rejected")
+        self.assertEqual(c.calls, [])
+        with self.assertRaises(ValueError):
+            mgr.approve(inc["id"])

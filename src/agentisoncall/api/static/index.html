@@ -66,6 +66,15 @@ function render(d) {
     });
     if (f.recommended_actions?.length) h += `<b>Recommended</b><ul>${f.recommended_actions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>`;
   }
+  h += `<p><b>Outcome:</b> ${esc(d.outcome?.outcome)} <span class="sub">(${esc(d.outcome?.reason)})</span></p>`;
+  if (d.fix_result) {
+    const msg = {recovered: `Recovered in ${d.fix_result.recovery_s} s.`, rolled_back: "Did not recover; fix undone automatically.", declined: "Rejected; nothing was changed."}[d.fix_result.result];
+    h += `<p class="${d.fix_result.result === "recovered" ? "ok" : "bad"}"><b>Fix:</b> ${esc(msg)}</p>`;
+  } else if (d.proposed_fix) {
+    h += `<div class="card" style="margin:.6rem 0"><b>Proposed fix:</b> ${esc(d.proposed_fix.description)}<br>
+      <span class="sub">${d.live ? "Applies to the live cluster, then verifies recovery and undoes it if probes fail." : "Snapshot investigation: approval is recorded but nothing is applied."}</span>
+      <div class="row" style="margin-top:.5rem"><button onclick="decide(true)">Approve</button><button onclick="decide(false)" style="background:#8a8f99">Reject</button><span id="fixstatus" class="sub"></span></div></div>`;
+  }
   if (d.label?.service) {
     const hit = f && f.root_causes?.[0]?.service === d.label.service && f.root_causes?.[0]?.category === d.label.category;
     h += `<p class="${hit ? "ok" : "bad"}">Ground truth: ${esc(d.label.service)} / ${esc(d.label.category)}</p>`;
@@ -89,6 +98,15 @@ $("go").onclick = async () => {
   } catch (e) { $("status").textContent = "error: " + e.message; }
   $("go").disabled = false;
 };
+
+async function decide(approve) {
+  if (!current) return;
+  $("fixstatus").textContent = approve ? "applying and verifying (up to 4 min)..." : "rejecting...";
+  const r = await fetch(`/api/investigations/${current}/fix`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({approve})});
+  const d = await r.json();
+  if (!r.ok) { $("fixstatus").textContent = "error: " + (d.detail || r.statusText); return; }
+  render(d);
+}
 
 $("ask").onclick = async () => {
   const q = $("q").value.trim(); if (!q || !current) return;

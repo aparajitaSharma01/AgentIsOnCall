@@ -90,6 +90,11 @@ def run(n, model_name="large", approve_all=False, seed=0, out=None, log=print):
 
 
 def summarize(recs):
+    latest = {}
+    for r in recs:
+        lab = r.get("label", {})
+        latest[(lab.get("fault"), lab.get("service"), lab.get("seed"))] = r
+    recs = list(latest.values())
     applied = [r for r in recs if r.get("result") in ("recovered", "rolled_back")]
     rec_ok = [r for r in applied if r["result"] == "recovered"]
     oc = {}

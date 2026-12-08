@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentIsOnCall · Incident Console</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#ffffff; --ink:#1d2330; --muted:#5d6676; --rule:#dfe3ea; --accent:#2e7d5b; --accent-ink:#ffffff;
+          --warn:#a66300; --bad:#b3261e; --info:#2f5f9e; --soft:#eef2f7; --mono: ui-monospace, Menlo, Consolas, monospace;
+          font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#11151b; --card:#181e27; --ink:#e5e9ef; --muted:#9aa4b2; --rule:#2b3442;
+          --accent:#5cc39a; --accent-ink:#0b1712; --warn:#e8a64a; --bad:#f2837a; --info:#7fb0ef; --soft:#1f2732; color-scheme: dark; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 20px; background: var(--card); border-bottom: 1px solid var(--rule); }
+  header h1 { font-size: 1.15rem; margin: 0 12px 0 0; }
+  header .grow { flex: 1; }
+  select, button { font: inherit; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button.danger { background: transparent; color: var(--bad); border-color: var(--bad); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .muted { color: var(--muted); }
+  .layout { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 16px; padding: 16px 20px; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 14px 16px; }
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .item { text-align: left; width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--rule); background: var(--card); }
+  .item.sel { outline: 2px solid var(--info); }
+  .item .t { font-weight: 600; margin-bottom: 4px; }
+  .pill { display: inline-block; font-size: .78rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--soft); color: var(--ink); }
+  .pill.awaiting_approval { background: var(--warn); color: #fff; }
+  .pill.recovered, .pill.approved_replay { background: var(--accent); color: var(--accent-ink); }
+  .pill.rolled_back, .pill.rejected, .pill.error, .pill.fix_failed { background: var(--bad); color: #fff; }
+  .pill.needs_engineer { background: var(--info); color: #fff; }
+  .detail { display: flex; flex-direction: column; gap: 14px; }
+  h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  .alert { border-left: 4px solid var(--bad); }
+  .fix { border: 2px solid var(--warn); }
+  .fix.done { border-color: var(--accent); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .ev { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-top: 1px solid var(--rule); }
+  .ev:first-child { border-top: 0; }
+  .ok { color: var(--accent); font-weight: 700; } .no { color: var(--bad); font-weight: 700; }
+  code, pre { font-family: var(--mono); font-size: .84rem; }
+  pre { white-space: pre-wrap; background: var(--soft); padding: 8px 10px; border-radius: 8px; margin: 6px 0 0; max-height: 220px; overflow: auto; }
+  details { border-top: 1px solid var(--rule); padding: 6px 0; } details:first-of-type { border-top: 0; }
+  summary { cursor: pointer; }
+  .big { font-size: 1.25rem; font-weight: 700; }
+  .empty { padding: 40px; text-align: center; }
+  .timeline div { padding: 3px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AgentIsOnCall · Incident Console</h1>
+  <label class="muted" for="model">Model</label>
+  <select id="model"><option value="large">Claude (large)</option><option value="small-ft">7B fine-tuned</option><option value="small">7B base</option><option value="rules">Rules (demo)</option></select>
+  <button id="watchBtn" class="primary">Start watching</button>
+  <span id="watchState" class="muted">watcher stopped</span>
+  <span class="grow"></span>
+  <select id="snap" aria-label="Saved incident"><option value="">Replay a saved incident…</option></select>
+  <button id="replayBtn">Replay</button>
+</header>
+
+<div class="layout">
+  <div class="card">
+    <h2>Incidents</h2>
+    <div id="list" class="list"><div class="muted">No incidents yet. Start watching, or replay a saved incident.</div></div>
+  </div>
+  <div id="detail" class="detail"><div class="card empty muted">Select an incident to see the bug, the evidence and the proposed fix.</div></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const STATUS = {investigating: "Investigating", awaiting_approval: "Awaiting approval", fixing: "Applying fix", recovered: "Recovered",
+  rolled_back: "Rolled back", rejected: "Rejected", needs_engineer: "Needs engineer", approved_replay: "Approved (replay)", error: "Error", fix_failed: "Fix failed"};
+let selected = null, watching = false, lastDetail = "";
+
+const time = t => new Date(t * 1000).toLocaleTimeString();
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {headers: {"Content-Type": "application/json"}, ...opts});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.detail || r.statusText);
+  return d;
+}
+
+fetch("/api/snapshots").then(r => r.json()).then(list => {
+  $("snap").innerHTML += list.map(s => `<option>${esc(s)}</option>`).join("");
+});
+
+function renderList(items) {
+  if (!items.length) return;
+  $("list").innerHTML = items.map(i => `
+    <button class="item ${i.id === selected ? "sel" : ""}" onclick="select('${i.id}')">
+      <div class="t">${esc(i.title)}</div>
+      <div class="row"><span class="pill ${i.status}">${esc(STATUS[i.status] || i.status)}</span>
+        <span class="muted">${i.service ? esc(i.service) + " · " : ""}${i.live ? "live" : "replay"} · ${time(i.created)}</span></div>
+    </button>`).join("");
+}
+
+function renderDetail(d) {
+  const top = ((d.final || {}).root_causes || [])[0];
+  let h = `<div class="card alert"><div class="row"><span class="pill ${d.status}">${esc(STATUS[d.status] || d.status)}</span>
+      <span class="muted">${d.live ? "Live cluster" : "Replay of a saved incident"} · ${esc(d.model)} · ${time(d.created)}</span></div>
+      <div class="big" style="margin-top:8px">${esc(d.alert.title)}</div><div class="muted">${esc(d.alert.description)}</div></div>`;
+
+  if (d.status === "investigating") {
+    h += `<div class="card"><h2>Investigating…</h2><div class="muted">${d.steps.length} tool call(s) so far</div>
+      ${d.steps.map(s => `<div><code>${esc(s.tool)}(${esc(s.args)})</code></div>`).join("")}</div>`;
+  }
+
+  if (top) {
+    h += `<div class="card"><h2>Root cause</h2>
+      <div class="big">${esc(top.service)} · ${esc(String(top.category).replaceAll("_", " "))}</div>
+      <div class="muted">Confidence ${esc(top.confidence)} · Outcome: ${esc(d.outcome?.outcome)} (${esc(d.outcome?.reason)})</div>
+      <p>${esc(top.explanation || d.final.summary || "")}</p>
+      ${d.label?.service ? `<div class="muted">Ground truth (replay): ${esc(d.label.service)} · ${esc(d.label.category)}</div>` : ""}</div>`;
+  }
+
+  if (d.evidence?.length) {
+    h += `<div class="card"><h2>Evidence</h2>${d.evidence.map(e => `
+      <div class="ev"><span class="${e.verified ? "ok" : "no"}">${e.verified ? "✓" : "✗"}</span>
+        <div><code>${esc(e.quote)}</code><div class="muted">${esc(e.obs)} · ${e.verified ? "matches tool output" : "not found in tool output"}</div></div></div>`).join("")}</div>`;
+  }
+
+  if (d.handoff) {
+    h += `<div class="card"><h2>Handed to the on-call engineer</h2><pre>${esc(d.handoff)}</pre></div>`;
+  }
+
+  if (d.proposed_fix) {
+    const done = !["awaiting_approval", "fixing"].includes(d.status);
+    h += `<div class="card fix ${done ? "done" : ""}"><h2>Proposed fix</h2>
+      <div class="big">${esc(d.proposed_fix.description)}</div>
+      <div class="muted">${esc(d.proposed_fix.reason)} · ${d.live ? "applies to the live cluster, then verifies the user probes and undoes the change if they do not recover" : "replay: approval is recorded, nothing is applied"}</div>`;
+    if (d.status === "awaiting_approval") {
+      h += `<div class="row" style="margin-top:12px"><button class="primary" onclick="decide('approve')">Approve fix</button>
+        <button class="danger" onclick="decide('reject')">Reject</button><span id="decideMsg" class="muted"></span></div>`;
+    } else if (d.status === "fixing") {
+      h += `<p class="muted">Applying and watching the user probes (up to 4 minutes)…</p>`;
+    } else if (d.fix_result) {
+      h += `<p class="${d.fix_result.result === "recovered" ? "ok" : "no"}">${d.fix_result.result === "recovered" ? `Recovered in ${d.fix_result.recovery_s} s` : "Did not recover; the change was undone automatically"}</p>`;
+    }
+    h += `</div>`;
+  }
+
+  if (d.steps?.length && d.status !== "investigating") {
+    h += `<div class="card"><h2>Investigation (${d.steps.length} tool calls)</h2>${d.steps.map(s => `
+      <details><summary><code>${esc(s.obs)} · ${esc(s.tool)}(${esc(s.args)})</code>${s.error ? ' <span class="no">error</span>' : ""}</summary>
+      <pre>${esc(s.output || "")}</pre></details>`).join("")}</div>`;
+  }
+
+  h += `<div class="card"><h2>Timeline</h2><div class="timeline">${d.events.map(e => `<div><span class="muted">${time(e.t)}</span> ${esc(e.text)}</div>`).join("")}</div></div>`;
+  $("detail").innerHTML = h;
+}
+
+async function select(id) { selected = id; lastDetail = ""; await refresh(); }
+
+async function decide(kind) {
+  if (!selected) return;
+  if (kind === "approve" && !confirm("Apply this fix to the cluster?")) return;
+  try { renderDetail(await api(`/api/incidents/${selected}/${kind}`, {method: "POST"})); }
+  catch (e) { $("decideMsg").textContent = "error: " + e.message; }
+}
+
+async function refresh() {
+  try {
+    const d = await api("/api/incidents");
+    watching = d.watch.running;
+    $("watchBtn").textContent = watching ? "Stop watching" : "Start watching";
+    $("watchState").textContent = watching ? `watcher: ${d.watch.message}` : "watcher stopped";
+    if (!selected && d.incidents.length) selected = d.incidents[0].id;
+    renderList(d.incidents);
+    if (selected) { const det = await api(`/api/incidents/${selected}`); const j = JSON.stringify(det); if (j !== lastDetail) { lastDetail = j; renderDetail(det); } }
+  } catch (e) { $("watchState").textContent = "server error: " + e.message; }
+}
+
+$("watchBtn").onclick = async () => {
+  await api(watching ? "/api/watch/stop" : "/api/watch/start", {method: "POST", body: JSON.stringify({model: $("model").value})});
+  refresh();
+};
+$("replayBtn").onclick = async () => {
+  if (!$("snap").value) return;
+  const inc = await api("/api/incidents/replay", {method: "POST", body: JSON.stringify({snapshot_id: $("snap").value, model: $("model").value})});
+  selected = inc.id; refresh();
+};
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

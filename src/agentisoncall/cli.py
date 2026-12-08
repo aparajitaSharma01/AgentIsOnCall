@@ -144,6 +144,27 @@ def _remediate(a, res, backend, iid):
     print(msg)
 
 
+def cmd_console(a):
+    import webbrowser
+    import uvicorn
+    from .api import server
+    if a.watch:
+        server._console.start_watch(a.model)
+    url = f"http://localhost:{a.port}/console"
+    print(f"Incident console: {url}  (Ctrl+C to stop)")
+    if not a.no_browser:
+        webbrowser.open(url)
+    uvicorn.run(server.app, host="127.0.0.1", port=a.port, log_level="warning")
+
+
+def cmd_watch(a):
+    from .remediation.watch import watch
+    try:
+        watch(a.model, approve_mode=a.approve, interval=a.interval)
+    except KeyboardInterrupt:
+        print("\nStopped watching.")
+
+
 def cmd_fix_eval(a):
     from .remediation import fixeval
     print(json.dumps(fixeval.run(a.n, model_name=a.model, approve_all=a.yes, seed=a.seed), indent=1))
@@ -236,6 +257,19 @@ def main(argv=None):
     s.add_argument("--remediate", action="store_true", help="propose a fix and apply it after approval (needs --live)")
     s.add_argument("--yes", action="store_true", help="auto-approve the fix (testing only)")
     s.set_defaults(fn=cmd_investigate)
+
+    s = sub.add_parser("console", help="open the incident console in the browser")
+    s.add_argument("--port", type=int, default=8080)
+    s.add_argument("--watch", action="store_true", help="start watching the live cluster right away")
+    s.add_argument("--model", default="large")
+    s.add_argument("--no-browser", action="store_true")
+    s.set_defaults(fn=cmd_console)
+
+    s = sub.add_parser("watch", help="always-on: detect alerts, investigate, fix with engineer approval")
+    s.add_argument("--model", default="large")
+    s.add_argument("--approve", default="prompt", choices=["prompt", "auto", "never"])
+    s.add_argument("--interval", type=int, default=15)
+    s.set_defaults(fn=cmd_watch)
 
     s = sub.add_parser("fix-eval", help="inject faults and measure diagnosis -> approved fix -> recovery")
     s.add_argument("--n", type=int, default=10); s.add_argument("--model", default="large")
